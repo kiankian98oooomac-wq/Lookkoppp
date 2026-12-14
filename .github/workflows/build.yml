@@ -16,8 +16,12 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
       - name: Accept Android licenses
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
       - name: Find and extract zip
         run: |
@@ -26,17 +30,25 @@ jobs:
           echo "Found zip: $ZIP"
           mkdir -p /tmp/proj
           unzip -q "$ZIP" -d /tmp/proj
-          GR=$(find /tmp/proj -type f -name gradlew | head -n 1)
-          if [ -z "$GR" ]; then echo "gradlew not found"; exit 1; fi
-          ROOT=$(dirname "$GR")
+          S=$(find /tmp/proj -type f \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
+          if [ -z "$S" ]; then
+            echo "settings.gradle not found. Zip contents:"
+            find /tmp/proj -maxdepth 3
+            exit 1
+          fi
+          ROOT=$(dirname "$S")
           echo "Project root: $ROOT"
           echo "PROJECT_DIR=$ROOT" >> $GITHUB_ENV
 
       - name: Build debug APK
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug --no-daemon
+          else
+            gradle assembleDebug --no-daemon
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
